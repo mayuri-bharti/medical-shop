@@ -1,112 +1,76 @@
 import { ShoppingCart } from 'lucide-react'
-import { useState } from 'react'
-import toast from 'react-hot-toast'
+import { motion } from 'framer-motion'
 
-const ProductCard = ({ product }) => {
-  const [adding, setAdding] = useState(false)
-
-  const handleAddToCart = async () => {
-    setAdding(true)
-    try {
-      // TODO: Implement add to cart API call
-      // await addToCart(product._id, 1)
-      toast.success(`${product.name} added to cart!`)
-    } catch (error) {
-      toast.error('Failed to add to cart')
-    } finally {
-      setAdding(false)
+const ProductCard = ({ product, onAddToCart }) => {
+  const handleAddToCart = () => {
+    if (onAddToCart) {
+      onAddToCart(product)
+    } else {
+      window.alert(`${product.name} added to cart!`)
     }
   }
 
-  const discountPercentage = product.mrp > product.price 
+  const showDiscount = product.mrp && product.mrp > product.price
+  const discount = showDiscount
     ? Math.round(((product.mrp - product.price) / product.mrp) * 100)
     : 0
 
   return (
-    <div className="bg-white rounded-lg shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-200">
-      {/* Product Image */}
-      <div className="aspect-square bg-gray-100 relative overflow-hidden">
+    <motion.div
+      whileHover={{ y: -8, scale: 1.02 }}
+      whileTap={{ scale: 0.99 }}
+      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition"
+    >
+      <div className="relative flex items-center justify-center overflow-hidden rounded-xl bg-slate-100">
         <img
-          src={product.image || '/placeholder-medicine.jpg'}
+          src={product.image}
           alt={product.name}
-          className="w-full h-full object-cover"
-          onError={(e) => {
-            e.target.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="400"%3E%3Crect fill="%23E5E7EB" width="400" height="400"/%3E%3Ctext fill="%239CA3AF" font-family="sans-serif" font-size="18" x="50%25" y="50%25" text-anchor="middle" dy=".3em"%3EMedicine%3C/text%3E%3C/svg%3E'
-          }}
+          className="h-44 w-full object-contain transition duration-300 group-hover:scale-105"
+          loading="lazy"
         />
-        {product.stock === 0 && (
-          <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-            <span className="bg-red-600 text-white px-3 py-1 rounded-md text-sm font-medium">
-              Out of Stock
-            </span>
-          </div>
-        )}
+        <span className="absolute left-3 top-3 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+          {product.brand}
+        </span>
       </div>
 
-      {/* Product Info */}
-      <div className="p-4">
-        {/* Brand */}
-        <p className="text-xs text-gray-500 mb-1">{product.brand}</p>
-        
-        {/* Name */}
-        <h3 className="font-semibold text-gray-900 mb-2 line-clamp-2 min-h-[2.5rem]">
+      <div className="mt-4 flex flex-1 flex-col">
+        <h3 className="text-sm font-semibold text-slate-900 line-clamp-2 min-h-[3.2rem]">
           {product.name}
         </h3>
 
-        {/* Price */}
-        <div className="flex items-center space-x-2 mb-3">
-          <span className="text-xl font-bold text-gray-900">
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="text-lg font-semibold text-slate-900">
             ₹{product.price.toLocaleString()}
           </span>
-          {product.mrp > product.price && (
+          {showDiscount && (
             <>
-              <span className="text-sm text-gray-500 line-through">
+              <span className="text-xs font-medium text-slate-400 line-through">
                 ₹{product.mrp.toLocaleString()}
               </span>
-              <span className="bg-red-100 text-red-800 text-xs px-2 py-1 rounded-full font-medium">
-                {discountPercentage}% OFF
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-600">
+                {discount}% OFF
               </span>
             </>
           )}
         </div>
 
-        {/* Stock Info */}
-        {product.stock > 0 && product.stock < 10 && (
-          <p className="text-xs text-orange-600 mb-3">
-            Only {product.stock} left!
-          </p>
-        )}
+        <p className="mt-1 text-xs text-slate-500">Inclusive of all taxes</p>
 
-        {/* Add to Cart Button */}
-        <button
-          onClick={handleAddToCart}
-          disabled={adding || product.stock === 0}
-          className="w-full flex items-center justify-center space-x-2 py-2 px-4 bg-medical-600 hover:bg-medical-700 text-white font-medium rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {adding ? (
-            <>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-              <span>Adding...</span>
-            </>
-          ) : (
-            <>
-              <ShoppingCart size={18} />
-              <span>Add to Cart</span>
-            </>
-          )}
-        </button>
-
-        {/* Quick Info */}
-        <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-          <span>{product.packSize}</span>
-          {product.rating?.average > 0 && (
-            <span className="flex items-center">
-              ⭐ {product.rating.average}
-            </span>
-          )}
+        <div className="mt-4 flex items-center gap-2 text-xs font-medium text-emerald-600">
+          <span aria-hidden className="text-base">⏱️</span>
+          Delivery within 2 hrs
         </div>
+
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300"
+        >
+          <ShoppingCart size={16} />
+          Add to Cart
+        </button>
       </div>
-    </div>
+    </motion.div>
   )
 }
 

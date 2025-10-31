@@ -44,10 +44,12 @@ export const AuthProvider = ({ children }) => {
 
   const verifyToken = async () => {
     try {
-      const response = await api.get('/auth/verify')
+      const response = await api.get('/auth/me')
+      // Handle both response formats
+      const user = response.data?.data?.user || response.data?.user || response.data
       dispatch({
         type: 'LOGIN_SUCCESS',
-        payload: { user: response.data.user, token: state.token }
+        payload: { user, token: state.token }
       })
     } catch (error) {
       localStorage.removeItem('token')

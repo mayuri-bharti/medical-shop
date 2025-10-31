@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Phone, Send, Shield, ArrowRight, CheckCircle, AlertCircle } from 'lucide-react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { Phone, Send, Shield, ArrowRight, CheckCircle, AlertCircle, User } from 'lucide-react'
 import { sendOtp, verifyOtp, setAccessToken } from '../lib/api'
 import toast from 'react-hot-toast'
 
 const Login = () => {
+  const location = useLocation()
+  const defaultTab = location.state?.defaultTab || 'user'
+  const [userType, setUserType] = useState(defaultTab) // 'user' or 'admin'
   const [step, setStep] = useState('phone') // 'phone' or 'otp'
   const [phone, setPhone] = useState('')
   const [otp, setOtp] = useState('')
@@ -24,15 +27,41 @@ const Login = () => {
     setLoading(true)
 
     try {
+      // Store userType in session for OTP verification
+      sessionStorage.setItem('pendingUserType', userType)
       const response = await sendOtp(phone)
       
       if (response.success) {
         toast.success('OTP sent successfully!')
         setStep('otp')
+        
+        // If OTP is returned (development mode), show it and optionally auto-fill
+        if (response.data?.otp) {
+          console.log('🔑 OTP received:', response.data.otp)
+          toast.success(`OTP: ${response.data.otp}`, { duration: 10000 })
+          // Optionally auto-fill OTP in development
+          if (process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost') {
+            setOtp(response.data.otp)
+          }
+        }
+        
+        if (response.data?.note) {
+          toast.info(response.data.note, { duration: 8000 })
+        }
       }
     } catch (err) {
-      setError(err.message || 'Failed to send OTP')
-      toast.error(err.message || 'Failed to send OTP')
+      // Check if error response contains OTP (development fallback)
+      if (err.data?.otp) {
+        console.log('🔑 OTP from error response:', err.data.otp)
+        toast.success(`OTP: ${err.data.otp}`, { duration: 10000 })
+        setStep('otp')
+        if (window.location.hostname === 'localhost') {
+          setOtp(err.data.otp)
+        }
+      } else {
+        setError(err.message || 'Failed to send OTP')
+        toast.error(err.message || 'Failed to send OTP')
+      }
     } finally {
       setLoading(false)
     }
@@ -50,12 +79,41 @@ const Login = () => {
     setLoading(true)
 
     try {
-      const response = await verifyOtp(phone, otp)
+      // Get userType from session or state
+      const loginType = sessionStorage.getItem('pendingUserType') || userType
+      const response = await verifyOtp(phone, otp, loginType)
       
       if (response.success) {
-        setAccessToken(response.data.accessToken)
-        toast.success('Login successful!')
-        navigate('/prescription')
+        const { accessToken, user, role } = response.data
+        
+        // Clear pending user type
+        sessionStorage.removeItem('pendingUserType')
+        
+        // Store token and role
+        setAccessToken(accessToken)
+        const userRole = role || user?.role || 'USER'
+        localStorage.setItem('userRole', userRole)
+        sessionStorage.setItem('userRole', userRole)
+        
+        // Store user info
+        if (user) {
+          localStorage.setItem('userInfo', JSON.stringify({
+            id: user._id || user.id,
+            name: user.name,
+            phone: user.phone,
+            email: user.email,
+            role: user.role || role
+          }))
+        }
+        
+        toast.success(`Login successful! Welcome ${user?.name || 'User'}`)
+        
+        // Redirect based on role (userRole already declared above)
+        if (userRole === 'ADMIN') {
+          navigate('/admin/dashboard')
+        } else {
+          navigate('/profile')
+        }
       }
     } catch (err) {
       setError(err.message || 'Invalid OTP')
@@ -79,14 +137,58 @@ const Login = () => {
 
         {/* Card */}
         <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
+          {/* Login Type Tabs */}
+          <div className="flex border-b border-gray-200">
+            <button
+              type="button"
+              onClick={() => {
+                setUserType('user')
+                setStep('phone')
+                setError('')
+                setPhone('')
+                setOtp('')
+              }}
+              className={`flex-1 px-6 py-4 text-center font-medium transition-colors ${
+                userType === 'user'
+                  ? 'bg-medical-50 text-medical-700 border-b-2 border-medical-600'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center justify-center space-x-2">
+                <User size={20} />
+                <span>User Login</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUserType('admin')
+                setStep('phone')
+                setError('')
+                setPhone('')
+                setOtp('')
+              }}
+              className={`flex-1 px-6 py-4 text-center font-medium transition-colors ${
+                userType === 'admin'
+                  ? 'bg-medical-50 text-medical-700 border-b-2 border-medical-600'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center justify-center space-x-2">
+                <Shield size={20} />
+                <span>Admin Login</span>
+              </div>
+            </button>
+          </div>
+
           {/* Card Header */}
           <div className="bg-gradient-to-r from-medical-600 to-medical-700 p-8 text-white">
             <h2 className="text-2xl font-bold mb-1">
-              {step === 'phone' ? 'Login with Phone' : 'Verify OTP'}
+              {step === 'phone' ? `${userType === 'admin' ? 'Admin' : 'User'} Login` : 'Verify OTP'}
             </h2>
             <p className="text-medical-100">
               {step === 'phone' 
-                ? 'Enter your phone number to continue' 
+                ? `Enter your phone number to ${userType === 'admin' ? 'access admin panel' : 'continue'}` 
                 : `Enter OTP sent to +91 ${phone}`}
             </p>
           </div>

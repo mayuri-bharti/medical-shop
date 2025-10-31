@@ -1,227 +1,206 @@
-import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import FilterSidebar from '../components/FilterSidebar'
+import SearchBar from '../components/SearchBar'
 import ProductCard from '../components/ProductCard'
-import { Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  products,
+  concernCards,
+  browseCategories,
+  categorySections as categorySectionsMap,
+  brandList
+} from '../data/products'
+
+const sortOptions = [
+  { label: 'Relevance', value: 'relevance' },
+  { label: 'Price: Low to High', value: 'price-asc' },
+  { label: 'Price: High to Low', value: 'price-desc' }
+]
+
+const mapEntriesToSections = (map) =>
+  Array.from(map.entries()).map(([title, set]) => ({
+    title,
+    items: Array.from(set).sort()
+  }))
 
 const ProductList = () => {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [products, setProducts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [page, setPage] = useState(parseInt(searchParams.get('page')) || 1)
-  const [totalPages, setTotalPages] = useState(1)
-  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '')
-  const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || '')
+  const { category: categoryParam } = useParams()
+  const location = useLocation()
 
-  const categories = [
-    'Prescription Medicines',
-    'OTC Medicines',
-    'Wellness Products',
-    'Personal Care',
-    'Health Supplements',
-    'Baby Care',
-    'Medical Devices',
-    'Ayurvedic Products'
-  ]
+  const query = useMemo(() => new URLSearchParams(location.search), [location.search])
+  const initialSearch = query.get('search') || ''
+
+  const [searchTerm, setSearchTerm] = useState(initialSearch)
+  const [categoryQuery, setCategoryQuery] = useState('')
+  const [selectedSubCategories, setSelectedSubCategories] = useState(() => new Set())
+  const [brandQuery, setBrandQuery] = useState('')
+  const [selectedBrands, setSelectedBrands] = useState(() => new Set())
+  const [sortBy, setSortBy] = useState('relevance')
+
+  const decodedSlug = categoryParam ? decodeURIComponent(categoryParam) : ''
+  const activeConcern = concernCards.find((concern) => concern.slug === decodedSlug)
+  const activeCategory = browseCategories.find((category) => category.slug === decodedSlug)
 
   useEffect(() => {
-    fetchProducts()
-  }, [page, searchTerm, selectedCategory])
+    setSearchTerm(initialSearch)
+  }, [initialSearch])
 
-  const fetchProducts = async () => {
-    setLoading(true)
-    setError(null)
+  useEffect(() => {
+    setCategoryQuery('')
+    setBrandQuery('')
+    setSelectedSubCategories(new Set())
+    setSelectedBrands(new Set())
+  }, [decodedSlug])
 
-    try {
-      const params = new URLSearchParams({
-        page,
-        limit: 20,
-        ...(searchTerm && { search: searchTerm }),
-        ...(selectedCategory && { category: selectedCategory })
-      })
+  const sections = useMemo(() => mapEntriesToSections(categorySectionsMap), [])
 
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'}/products?${params}`)
-      const data = await response.json()
+  const pageTitle = activeConcern?.title || activeCategory?.title || 'All Products'
 
-      if (data.success) {
-        setProducts(data.products || [])
-        setTotalPages(data.pagination?.pages || 1)
-      } else {
-        setError('Failed to load products')
-      }
-    } catch (err) {
-      console.error('Fetch products error:', err)
-      setError('Failed to load products')
-    } finally {
-      setLoading(false)
+  const productSuggestions = useMemo(() => {
+    if (!searchTerm) return []
+    return products
+      .map((product) => product.name)
+      .filter((name) => name.toLowerCase().includes(searchTerm.toLowerCase()))
+  }, [searchTerm])
+
+  const filteredProducts = useMemo(() => {
+    const subCategoryFilters = Array.from(selectedSubCategories)
+    const brandFilters = Array.from(selectedBrands)
+    const slug = decodedSlug
+
+    let filtered = products.filter((product) => {
+      const matchesConcern = activeConcern
+        ? product.concernSlugs.includes(slug)
+        : true
+      const matchesCategory = activeCategory
+        ? product.categorySlug === slug
+        : true
+      const matchesSubCategory = subCategoryFilters.length > 0
+        ? subCategoryFilters.includes(product.subCategory)
+        : true
+      const matchesBrand = brandFilters.length > 0
+        ? brandFilters.includes(product.brand)
+        : true
+      const matchesSearch = searchTerm
+        ? product.name.toLowerCase().includes(searchTerm.toLowerCase())
+        : true
+
+      return matchesConcern && matchesCategory && matchesSubCategory && matchesBrand && matchesSearch
+    })
+
+    if (sortBy === 'price-asc') {
+      filtered = [...filtered].sort((a, b) => a.price - b.price)
+    } else if (sortBy === 'price-desc') {
+      filtered = [...filtered].sort((a, b) => b.price - a.price)
     }
-  }
 
-  const handleSearch = (e) => {
-    e.preventDefault()
-    setPage(1)
-    setSearchParams({
-      page: 1,
-      ...(searchTerm && { search: searchTerm }),
-      ...(selectedCategory && { category: selectedCategory })
+    return filtered
+  }, [decodedSlug, activeConcern, activeCategory, selectedSubCategories, selectedBrands, searchTerm, sortBy])
+
+  const handleToggleSubCategory = (item) => {
+    setSelectedSubCategories((prev) => {
+      const next = new Set(prev)
+      if (next.has(item)) {
+        next.delete(item)
+      } else {
+        next.add(item)
+      }
+      return next
     })
   }
 
-  const handleCategoryChange = (category) => {
-    setSelectedCategory(category === selectedCategory ? '' : category)
-    setPage(1)
-    setSearchParams({
-      page: 1,
-      ...(searchTerm && { search: searchTerm }),
-      ...(category !== selectedCategory && category && { category })
+  const handleToggleBrand = (brand) => {
+    setSelectedBrands((prev) => {
+      const next = new Set(prev)
+      if (next.has(brand)) {
+        next.delete(brand)
+      } else {
+        next.add(brand)
+      }
+      return next
     })
   }
 
-  const handlePageChange = (newPage) => {
-    setPage(newPage)
-    setSearchParams({
-      page: newPage,
-      ...(searchTerm && { search: searchTerm }),
-      ...(selectedCategory && { category: selectedCategory })
-    })
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+  const handleAddToCart = (product) => {
+    window.alert(`${product.name} added to cart!`)
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <h1 className="text-3xl font-bold text-gray-900 mb-6">Products</h1>
+    <div className="mx-auto max-w-7xl px-4 pt-10 pb-16 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-500">
+            {activeConcern ? 'Concern Collection' : activeCategory ? 'Top Category' : 'All Departments'}
+          </p>
+          <h1 className="text-3xl font-bold text-slate-900">{pageTitle}</h1>
+          <p className="text-sm text-slate-500">
+            {filteredProducts.length} products curated for your daily health needs
+          </p>
+        </div>
 
-          {/* Search and Filters */}
-          <div className="space-y-4">
-            {/* Search Bar */}
-            <form onSubmit={handleSearch} className="flex gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-                <input
-                  type="text"
-                  placeholder="Search medicines..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-medical-500 focus:border-transparent transition-all"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-6 py-3 bg-medical-600 hover:bg-medical-700 text-white font-medium rounded-lg transition-colors"
-              >
-                Search
-              </button>
-            </form>
-
-            {/* Category Filters */}
-            <div className="flex flex-wrap gap-2">
-              {categories.map((category) => (
-                <button
-                  key={category}
-                  onClick={() => handleCategoryChange(category)}
-                  className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                    selectedCategory === category
-                      ? 'bg-medical-600 text-white'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {category}
-                </button>
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+          <SearchBar
+            placeholder="Search products"
+            value={searchTerm}
+            onChange={setSearchTerm}
+            suggestions={productSuggestions}
+            onSelect={(value) => setSearchTerm(value)}
+            className="sm:max-w-xs"
+          />
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sort By</span>
+            <select
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+              className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
         </div>
       </div>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {loading ? (
-          <div className="flex justify-center items-center min-h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-medical-600"></div>
-          </div>
-        ) : error ? (
-          <div className="text-center py-12">
-            <p className="text-red-600">{error}</p>
-            <button
-              onClick={fetchProducts}
-              className="mt-4 px-4 py-2 bg-medical-600 text-white rounded-lg hover:bg-medical-700 transition-colors"
+      <div className="mt-8 grid gap-6 lg:grid-cols-[280px_1fr]">
+        <FilterSidebar
+          sections={sections}
+          categoryQuery={categoryQuery}
+          onCategoryQueryChange={setCategoryQuery}
+          selectedSubCategories={selectedSubCategories}
+          onToggleSubCategory={handleToggleSubCategory}
+          brandQuery={brandQuery}
+          onBrandQueryChange={setBrandQuery}
+          brands={brandList}
+          selectedBrands={selectedBrands}
+          onToggleBrand={handleToggleBrand}
+        />
+
+        <div>
+          {filteredProducts.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm"
             >
-              Retry
-            </button>
-          </div>
-        ) : products.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-gray-600">No products found matching your criteria.</p>
-          </div>
-        ) : (
-          <>
-            {/* Products Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
-              {products.map((product) => (
-                <ProductCard key={product._id} product={product} />
+              <p className="text-lg font-semibold text-slate-700">No products found</p>
+              <p className="mt-2 text-sm text-slate-500">Try adjusting filters or search terms to discover other essentials.</p>
+            </motion.div>
+          ) : (
+            <motion.div layout className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {filteredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} onAddToCart={handleAddToCart} />
               ))}
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center space-x-2">
-                <button
-                  onClick={() => handlePageChange(page - 1)}
-                  disabled={page === 1}
-                  className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 transition-colors"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-
-                {[...Array(totalPages)].map((_, index) => {
-                  const pageNum = index + 1
-                  if (
-                    pageNum === 1 ||
-                    pageNum === totalPages ||
-                    (pageNum >= page - 1 && pageNum <= page + 1)
-                  ) {
-                    return (
-                      <button
-                        key={pageNum}
-                        onClick={() => handlePageChange(pageNum)}
-                        className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                          page === pageNum
-                            ? 'bg-medical-600 text-white'
-                            : 'bg-white border border-gray-300 hover:bg-gray-50'
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    )
-                  } else if (pageNum === page - 2 || pageNum === page + 2) {
-                    return <span key={pageNum} className="px-2">...</span>
-                  }
-                  return null
-                })}
-
-                <button
-                  onClick={() => handlePageChange(page + 1)}
-                  disabled={page === totalPages}
-                  className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 transition-colors"
-                >
-                  <ChevronRight size={20} />
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </main>
+            </motion.div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
 
 export default ProductList
-
-
-
-
-
 

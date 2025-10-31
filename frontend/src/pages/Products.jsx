@@ -1,23 +1,37 @@
 import { useState, useEffect } from 'react'
 import { useQuery } from 'react-query'
 import { api } from '../services/api'
-import { Search, Filter, ShoppingCart } from 'lucide-react'
+import { Search } from 'lucide-react'
 import PageCarousel from '../components/PageCarousel'
+import ProductCard from '../components/ProductCard'
 
 const Products = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [sortBy, setSortBy] = useState('name')
 
-  const { data: products, isLoading, error } = useQuery(
+  const { data: productsData, isLoading, error } = useQuery(
     ['products', searchTerm, selectedCategory, sortBy],
-    () => api.get('/products', {
-      params: { search: searchTerm, category: selectedCategory, sort: sortBy }
-    }).then(res => res.data),
+    async () => {
+      try {
+        const res = await api.get('/products', {
+          params: { search: searchTerm, category: selectedCategory, sort: sortBy }
+        })
+        // Handle both response formats: { products: [...] } or direct array
+        return res.data?.products || res.data || []
+      } catch (err) {
+        console.error('Products API error:', err)
+        throw err
+      }
+    },
     {
-      keepPreviousData: true
+      keepPreviousData: true,
+      retry: 2,
+      refetchOnWindowFocus: false
     }
   )
+
+  const products = Array.isArray(productsData) ? productsData : (productsData?.products || [])
 
   const categories = [
     'Prescription Medicines',
@@ -61,9 +75,21 @@ const Products = () => {
   }
 
   if (error) {
+    console.error('Products error:', error)
     return (
       <div className="text-center py-12">
-        <p className="text-red-600">Error loading products. Please try again.</p>
+        <p className="text-red-600 mb-4">
+          Error loading products. Please try again.
+        </p>
+        <p className="text-sm text-gray-500 mb-4">
+          {error.response?.data?.message || error.message || 'Failed to fetch products'}
+        </p>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-medical-600 text-white rounded-lg hover:bg-medical-700 transition-colors"
+        >
+          Retry
+        </button>
       </div>
     )
   }
@@ -117,51 +143,9 @@ const Products = () => {
       </div>
 
       {/* Products Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-2.5 sm:gap-3.5 lg:gap-4">
         {products?.map((product) => (
-          <div key={product._id} className="card p-6 hover:shadow-lg transition-shadow duration-200">
-            <div className="aspect-square bg-gray-100 rounded-lg mb-4 flex items-center justify-center">
-              <img
-                src={product.image || '/placeholder-medicine.jpg'}
-                alt={product.name}
-                className="w-full h-full object-cover rounded-lg"
-                onError={(e) => {
-                  e.target.src = '/placeholder-medicine.jpg'
-                }}
-              />
-            </div>
-            
-            <h3 className="font-semibold text-gray-900 mb-2 line-clamp-2">
-              {product.name}
-            </h3>
-            
-            <p className="text-sm text-gray-600 mb-3 line-clamp-2">
-              {product.description}
-            </p>
-            
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <span className="text-lg font-bold text-gray-900">
-                  ₹{product.price}
-                </span>
-                {product.originalPrice && (
-                  <span className="text-sm text-gray-500 line-through ml-2">
-                    ₹{product.originalPrice}
-                  </span>
-                )}
-              </div>
-              {product.discount && (
-                <span className="bg-red-100 text-red-800 text-xs px-2 py-1 rounded-full">
-                  {product.discount}% OFF
-                </span>
-              )}
-            </div>
-
-            <button className="w-full btn-primary flex items-center justify-center space-x-2">
-              <ShoppingCart size={16} />
-              <span>Add to Cart</span>
-            </button>
-          </div>
+          <ProductCard key={product._id} product={product} />
         ))}
       </div>
 

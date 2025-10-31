@@ -40,8 +40,14 @@ export const setRefreshToken = (token) => {
 export const removeAccessToken = () => {
   sessionStorage.removeItem('accessToken')
   sessionStorage.removeItem('refreshToken')
+  sessionStorage.removeItem('userRole')
+  sessionStorage.removeItem('pendingUserType')
+  sessionStorage.removeItem('adminLoggedIn')
+  sessionStorage.removeItem('adminEmail')
   localStorage.removeItem('accessToken')
   localStorage.removeItem('refreshToken')
+  localStorage.removeItem('userRole')
+  localStorage.removeItem('userInfo')
 }
 
 /**
@@ -154,12 +160,13 @@ export const sendOtp = async (phone) => {
  * Verify OTP
  * @param {string} phone - Phone number
  * @param {string} otp - 6-digit OTP
- * @returns {Promise<{success: boolean, data: {user: Object, accessToken: string}}>}
+ * @param {string} userType - 'user' or 'admin' (optional)
+ * @returns {Promise<{success: boolean, data: {user: Object, accessToken: string, role: string}}>}
  */
-export const verifyOtp = async (phone, otp) => {
+export const verifyOtp = async (phone, otp, userType = 'user') => {
   const result = await apiCall('/auth/verify-otp', {
     method: 'POST',
-    body: JSON.stringify({ phone, otp })
+    body: JSON.stringify({ phone, otp, userType })
   })
   
   // Store tokens if present

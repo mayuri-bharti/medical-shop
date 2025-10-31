@@ -1,34 +1,84 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { useMutation, useQueryClient } from 'react-query'
-import { api } from '../services/api'
-import { User, Phone, Mail, MapPin, Edit, Save, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from 'react-query'
+import { getCurrentUser, getAccessToken } from '../lib/api'
+import { User, Phone, Mail, Edit, Save, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const Profile = () => {
-  const { user } = useAuth()
+  const { user: authUser } = useAuth()
   const [isEditing, setIsEditing] = useState(false)
+  
+  // Check if user has token
+  const accessToken = getAccessToken()
+  const hasToken = !!(accessToken || authUser)
+  
+  // Fetch user data
+  const { data: userData, isLoading, error } = useQuery(
+    ['user', 'profile'],
+    async () => {
+      try {
+        const response = await getCurrentUser()
+        return response.data?.user || response.data || null
+      } catch (error) {
+        console.error('Failed to fetch user:', error)
+        throw error
+      }
+    },
+    {
+      enabled: hasToken,
+      retry: 1,
+      staleTime: 30000 // Cache for 30 seconds
+    }
+  )
+
+  // Use fetched data or fallback to auth context
+  const user = userData || authUser || null
+  
   const [formData, setFormData] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    address: user?.address || '',
-    city: user?.city || '',
-    state: user?.state || '',
-    pincode: user?.pincode || ''
+    name: '',
+    email: ''
   })
   
   const queryClient = useQueryClient()
 
+  useEffect(() => {
+    if (user) {
+      setFormData({
+        name: user.name || '',
+        email: user.email || ''
+      })
+    }
+  }, [user])
+
   const updateProfileMutation = useMutation(
-    (data) => api.put('/profile', data),
+    async (data) => {
+      const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken')
+      const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api'
+      
+      const response = await fetch(`${API_BASE}/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(data)
+      })
+      
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to update profile')
+      }
+      return result
+    },
     {
       onSuccess: () => {
-        queryClient.invalidateQueries('user')
+        queryClient.invalidateQueries(['user', 'profile'])
         toast.success('Profile updated successfully')
         setIsEditing(false)
       },
-      onError: () => {
-        toast.error('Failed to update profile')
+      onError: (error) => {
+        toast.error(error.message || 'Failed to update profile')
       }
     }
   )
@@ -48,13 +98,56 @@ const Profile = () => {
   const handleCancel = () => {
     setFormData({
       name: user?.name || '',
-      email: user?.email || '',
-      address: user?.address || '',
-      city: user?.city || '',
-      state: user?.state || '',
-      pincode: user?.pincode || ''
+      email: user?.email || ''
     })
     setIsEditing(false)
+  }
+
+  // Loading state (only show if query is enabled and loading)
+  if (hasToken && isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-medical-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading profile...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Error state
+  if (error && hasToken) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center max-w-md mx-auto p-6 bg-white rounded-lg shadow-md">
+          <p className="text-red-600 mb-4">Failed to load profile</p>
+          <p className="text-sm text-gray-600 mb-4">{error.message || 'Please try again later'}</p>
+          <button
+            onClick={() => window.location.href = '/login'}
+            className="px-4 py-2 bg-medical-600 text-white rounded-lg hover:bg-medical-700 transition-colors"
+          >
+            Go to Login
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // No user state (only if no token and no user)
+  if (!hasToken && !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center max-w-md mx-auto p-6 bg-white rounded-lg shadow-md">
+          <p className="text-gray-600 mb-4">Please login to view your profile</p>
+          <button
+            onClick={() => window.location.href = '/login'}
+            className="px-4 py-2 bg-medical-600 text-white rounded-lg hover:bg-medical-700 transition-colors"
+          >
+            Go to Login
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -125,8 +218,9 @@ const Profile = () => {
                   </label>
                   <div className="flex items-center space-x-3 py-2">
                     <Phone size={20} className="text-gray-400" />
-                    <span className="text-gray-900">{user?.phoneNumber || 'Not provided'}</span>
+                    <span className="text-gray-900">{user?.phone || 'Not provided'}</span>
                   </div>
+                  <p className="text-xs text-gray-500 mt-1">Phone number cannot be changed</p>
                 </div>
               </div>
 
@@ -150,82 +244,19 @@ const Profile = () => {
                 )}
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Address
-                </label>
-                {isEditing ? (
-                  <textarea
-                    name="address"
-                    value={formData.address}
-                    onChange={handleChange}
-                    rows={3}
-                    className="input-field"
-                  />
-                ) : (
-                  <div className="flex items-start space-x-3 py-2">
-                    <MapPin size={20} className="text-gray-400 mt-0.5" />
-                    <span className="text-gray-900">{user?.address || 'Not provided'}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid md:grid-cols-3 gap-6">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    City
-                  </label>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      className="input-field"
-                    />
-                  ) : (
-                    <div className="py-2">
-                      <span className="text-gray-900">{user?.city || 'Not provided'}</span>
-                    </div>
-                  )}
+              <div className="flex items-center space-x-3 py-2">
+                <div className="flex items-center justify-center w-10 h-10 bg-medical-100 rounded-lg">
+                  <User className="text-medical-600" size={20} />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    State
-                  </label>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      name="state"
-                      value={formData.state}
-                      onChange={handleChange}
-                      className="input-field"
-                    />
-                  ) : (
-                    <div className="py-2">
-                      <span className="text-gray-900">{user?.state || 'Not provided'}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Pincode
-                  </label>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      name="pincode"
-                      value={formData.pincode}
-                      onChange={handleChange}
-                      className="input-field"
-                    />
-                  ) : (
-                    <div className="py-2">
-                      <span className="text-gray-900">{user?.pincode || 'Not provided'}</span>
-                    </div>
-                  )}
+                  <p className="text-sm text-gray-500">Role</p>
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    user?.role === 'ADMIN' 
+                      ? 'bg-purple-100 text-purple-800' 
+                      : 'bg-medical-100 text-medical-800'
+                  }`}>
+                    {user?.role || 'USER'}
+                  </span>
                 </div>
               </div>
             </form>

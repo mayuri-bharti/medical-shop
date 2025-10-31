@@ -125,7 +125,7 @@ const PromoBannerCarousel = () => {
       >
         {slides.map((slide) => (
           <SwiperSlide key={slide.id}>
-            <div className="relative rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-shadow duration-300 h-80 group">
+            <div className="relative rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-shadow duration-300 h-56 md:h-64 group">
               {/* Background Gradient */}
               <div className={`absolute inset-0 bg-gradient-to-br ${slide.bgColor}`} />
               
@@ -134,38 +134,38 @@ const PromoBannerCarousel = () => {
                 <img
                   src={slide.image}
                   alt={slide.title}
-                  className="w-full h-full object-cover opacity-40 group-hover:opacity-50 transition-opacity duration-300"
+                  className="w-full h-full object-cover object-center opacity-40 group-hover:opacity-50 transition-opacity duration-300"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
               </div>
 
               {/* Content */}
-              <div className="relative h-full flex flex-col justify-between p-6 md:p-8">
+              <div className="relative h-full flex flex-col justify-between p-4 md:p-6">
                 {/* Discount Badge */}
                 <div className="flex justify-end">
-                  <span className="inline-block bg-red-500 text-white text-xs md:text-sm font-bold px-3 py-1 md:px-4 md:py-2 rounded-full shadow-lg animate-pulse">
+                  <span className="inline-block bg-red-500 text-white text-xs font-bold px-2 py-1 md:px-3 md:py-1.5 rounded-full shadow-lg">
                     {slide.discount}
                   </span>
                 </div>
 
                 {/* Text Content */}
-                <div className="space-y-3 md:space-y-4">
-                  <h3 className="text-2xl md:text-3xl lg:text-4xl font-bold text-gray-900 leading-tight drop-shadow-md">
+                <div className="space-y-2">
+                  <h3 className="text-lg md:text-2xl font-bold text-gray-900 leading-tight drop-shadow-md">
                     {slide.title}
                   </h3>
                   
-                  <p className="text-sm md:text-base text-gray-700 leading-relaxed max-w-md drop-shadow-sm">
+                  <p className="text-xs md:text-sm text-gray-700 leading-relaxed drop-shadow-sm line-clamp-2">
                     {slide.description}
                   </p>
 
                   {/* CTA Button */}
                   <Link
                     to={slide.link}
-                    className="inline-flex items-center justify-center bg-medical-600 hover:bg-medical-700 text-white font-semibold text-sm md:text-base px-6 py-2.5 md:px-8 md:py-3 rounded-lg transition-all duration-300 transform hover:scale-105 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-medical-500 focus:ring-offset-2"
+                    className="inline-flex items-center justify-center bg-medical-600 hover:bg-medical-700 text-white font-semibold text-xs md:text-sm px-4 py-1.5 md:px-6 md:py-2 rounded-lg transition-all duration-300 transform hover:scale-105 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-medical-500 focus:ring-offset-2"
                   >
                     Order Now
                     <svg
-                      className="w-4 h-4 md:w-5 md:h-5 ml-2 group-hover:translate-x-1 transition-transform"
+                      className="w-3 h-3 md:w-4 md:h-4 ml-1.5 group-hover:translate-x-1 transition-transform"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
