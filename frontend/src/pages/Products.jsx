@@ -1,23 +1,95 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useQuery } from 'react-query'
 import { api } from '../services/api'
-import { Search, Filter, ShoppingCart } from 'lucide-react'
+import { Search } from 'lucide-react'
 import PageCarousel from '../components/PageCarousel'
+import ProductCard from '../components/ProductCard'
 
 const Products = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [sortBy, setSortBy] = useState('name')
 
-  const { data: products, isLoading, error } = useQuery(
+  const { data, isLoading, error } = useQuery(
     ['products', searchTerm, selectedCategory, sortBy],
-    () => api.get('/products', {
-      params: { search: searchTerm, category: selectedCategory, sort: sortBy }
-    }).then(res => res.data),
+    async () => {
+      try {
+        const fullUrl = `${api.defaults.baseURL}/products`;
+        console.log('🔍 Fetching products:', {
+          baseURL: api.defaults.baseURL,
+          relativeURL: '/products',
+          fullURL: fullUrl,
+          params: { search: searchTerm, category: selectedCategory, sort: sortBy }
+        });
+        
+        const response = await api.get('/products', {
+          params: { 
+            search: searchTerm || undefined, 
+            category: selectedCategory || undefined, 
+            sort: sortBy || undefined 
+          },
+          timeout: 60000, // 60 second timeout for mobile networks (increased)
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        console.log('Products API response:', response.status, response.data)
+        
+        // Handle both old and new response formats
+        const responseData = response.data
+        
+        // If response has success field, use it directly
+        if (responseData && responseData.success !== undefined) {
+          if (responseData.success && responseData.products) {
+            console.log(`Successfully loaded ${responseData.products.length} products`)
+            return responseData
+          } else {
+            console.warn('API returned success=false:', responseData)
+            throw new Error(responseData.message || 'Failed to load products')
+          }
+        }
+        
+        // If no success field, check if products array exists
+        if (responseData && (responseData.products || Array.isArray(responseData))) {
+          const products = responseData.products || responseData || []
+          console.log(`Loaded ${products.length} products (legacy format)`)
+          return {
+            success: true,
+            products: products,
+            pagination: responseData.pagination || {}
+          }
+        }
+        
+        // No products found
+        console.warn('No products in response:', responseData)
+        return {
+          success: true,
+          products: [],
+          pagination: {}
+        }
+      } catch (err) {
+        console.error('Products API error details:', {
+          message: err.message,
+          code: err.code,
+          status: err.response?.status,
+          statusText: err.response?.statusText,
+          data: err.response?.data,
+          url: err.config?.url,
+          baseURL: err.config?.baseURL
+        })
+        throw err
+      }
+    },
     {
-      keepPreviousData: true
+      keepPreviousData: true,
+      retry: 2,
+      retryDelay: 1000
     }
   )
+  
+  const products = data?.products || []
 
   const categories = [
     'Prescription Medicines',
@@ -61,9 +133,67 @@ const Products = () => {
   }
 
   if (error) {
+    console.error('Products loading error:', error)
+    
+    // Get more detailed error information
+    const errorMessage = error.response?.data?.message || 
+                         error.message || 
+                         'Unknown error occurred'
+    const errorStatus = error.response?.status
+    const isNetworkError = error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')
+    const isTimeout = error.code === 'ECONNABORTED' || error.message?.includes('timeout')
+    const isCorsError = error.message?.includes('CORS') || error.message?.includes('cors')
+    
     return (
-      <div className="text-center py-12">
-        <p className="text-red-600">Error loading products. Please try again.</p>
+      <div className="text-center py-12 px-4">
+        <div className="max-w-md mx-auto">
+          <div className="mb-4">
+            <p className="text-red-600 font-semibold text-lg mb-2">
+              {isNetworkError 
+                ? 'Network Error' 
+                : isTimeout 
+                  ? 'Connection Timeout' 
+                  : isCorsError
+                    ? 'Connection Error'
+                    : 'Error loading products'}
+            </p>
+            <p className="text-gray-600 text-sm mb-4">
+              {isNetworkError 
+                ? 'Please check your internet connection and try again. If the problem persists, the server may be temporarily unavailable.'
+                : isTimeout
+                  ? 'The request took too long. This may be due to a slow connection. Please check your internet and try again.'
+                  : isCorsError
+                    ? 'Unable to connect to the server. Please try again or contact support if the issue persists.'
+                    : errorMessage}
+            </p>
+            {errorStatus && (
+              <p className="text-gray-500 text-xs mb-4">
+                Status: {errorStatus}
+              </p>
+            )}
+            <p className="text-gray-400 text-xs mb-4 font-mono break-all">
+              API URL: {api.defaults.baseURL || 'Not set'}<br/>
+              Full URL: {api.defaults.baseURL ? `${api.defaults.baseURL}/products` : 'Not set'}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={() => window.location.reload()}
+              className="px-6 py-3 bg-medical-600 hover:bg-medical-700 text-white font-medium rounded-lg transition-colors"
+            >
+              Reload Page
+            </button>
+            <button
+              onClick={() => {
+                // Force refetch by clearing cache and retrying
+                window.location.href = '/products'
+              }}
+              className="px-6 py-3 bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium rounded-lg transition-colors"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
       </div>
     )
   }
@@ -75,7 +205,7 @@ const Products = () => {
         images={productBanners}
         autoSlide={true}
         interval={4000}
-        height="h-48 md:h-64 lg:h-80"
+        height="h-32 md:h-40 lg:h-48"
       />
 
       <div className="flex flex-col md:flex-row gap-4">
@@ -116,60 +246,19 @@ const Products = () => {
         </select>
       </div>
 
-      {/* Products Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {products?.map((product) => (
-          <div key={product._id} className="card p-6 hover:shadow-lg transition-shadow duration-200">
-            <div className="aspect-square bg-gray-100 rounded-lg mb-4 flex items-center justify-center">
-              <img
-                src={product.image || '/placeholder-medicine.jpg'}
-                alt={product.name}
-                className="w-full h-full object-cover rounded-lg"
-                onError={(e) => {
-                  e.target.src = '/placeholder-medicine.jpg'
-                }}
-              />
-            </div>
-            
-            <h3 className="font-semibold text-gray-900 mb-2 line-clamp-2">
-              {product.name}
-            </h3>
-            
-            <p className="text-sm text-gray-600 mb-3 line-clamp-2">
-              {product.description}
-            </p>
-            
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <span className="text-lg font-bold text-gray-900">
-                  ₹{product.price}
-                </span>
-                {product.originalPrice && (
-                  <span className="text-sm text-gray-500 line-through ml-2">
-                    ₹{product.originalPrice}
-                  </span>
-                )}
-              </div>
-              {product.discount && (
-                <span className="bg-red-100 text-red-800 text-xs px-2 py-1 rounded-full">
-                  {product.discount}% OFF
-                </span>
-              )}
-            </div>
-
-            <button className="w-full btn-primary flex items-center justify-center space-x-2">
-              <ShoppingCart size={16} />
-              <span>Add to Cart</span>
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {products?.length === 0 && (
+      {/* Products Grid - Responsive: 2 mobile, 2 tablet, 3 medium, 6 laptop */}
+      {products?.length > 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 md:gap-3">
+          {products.map((product) => (
+            <ProductCard key={product._id} product={product} />
+          ))}
+        </div>
+      ) : (
         <div className="text-center py-12">
           <p className="text-gray-600">No products found matching your criteria.</p>
         </div>
       )}
+
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import axios from 'axios'
 import ProductCard from '../components/ProductCard'
 import { Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react'
 
@@ -33,25 +34,53 @@ const ProductList = () => {
     setError(null)
 
     try {
-      const params = new URLSearchParams({
-        page,
-        limit: 20,
-        ...(searchTerm && { search: searchTerm }),
-        ...(selectedCategory && { category: selectedCategory })
+      // Get API base URL from environment or use default
+      const getDefaultApiUrl = () => {
+        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+          return 'http://localhost:4000/api'
+        }
+        return 'https://medical-shop-backend.vercel.app/api'
+      }
+      const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || getDefaultApiUrl()
+      
+      console.log('Fetching products from:', API_BASE_URL)
+      
+      const response = await axios.get(`${API_BASE_URL}/products`, {
+        params: {
+          page,
+          limit: 20,
+          ...(searchTerm && { search: searchTerm }),
+          ...(selectedCategory && { category: selectedCategory })
+        },
+        timeout: 30000, // 30 second timeout for mobile networks
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json'
+        }
       })
 
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'}/products?${params}`)
-      const data = await response.json()
-
-      if (data.success) {
-        setProducts(data.products || [])
-        setTotalPages(data.pagination?.pages || 1)
+      if (response.data && response.data.success) {
+        const productsData = response.data.products || []
+        setProducts(productsData)
+        setTotalPages(response.data.pagination?.pages || 1)
+        console.log(`Loaded ${productsData.length} products`)
       } else {
-        setError('Failed to load products')
+        console.error('Invalid response format:', response.data)
+        setError('Failed to load products: Invalid response format')
       }
     } catch (err) {
       console.error('Fetch products error:', err)
-      setError('Failed to load products')
+      
+      // Better error messages for mobile users
+      if (err.code === 'ECONNABORTED' || err.message.includes('timeout')) {
+        setError('Connection timeout. Please check your internet connection and try again.')
+      } else if (err.code === 'ERR_NETWORK' || err.message.includes('Network Error')) {
+        setError('Network error. Please check your internet connection.')
+      } else if (err.response?.status === 0) {
+        setError('Cannot connect to server. Please check your internet connection.')
+      } else {
+        setError(err.response?.data?.message || err.message || 'Failed to load products. Please try again.')
+      }
     } finally {
       setLoading(false)
     }
@@ -158,8 +187,8 @@ const ProductList = () => {
           </div>
         ) : (
           <>
-            {/* Products Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
+            {/* Products Grid - Responsive: 2 mobile, 2 tablet, 3 medium, 6 laptop */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 md:gap-3 mb-8">
               {products.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}
